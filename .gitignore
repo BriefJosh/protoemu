@@ -17,3 +17,4 @@ __pycache__/
 test/sim_build/
 test/results*.xml
 test/tb.fst
+test/log_*
