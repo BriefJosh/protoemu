@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 `default_nettype none
-// Tiny Tapeout top level: wiring only. NCORES is 1 for the trial layout and 2 for the final chip.
-module tt_um_briefjosh_protoemu #(parameter NCORES = 1) (
+// Tiny Tapeout top level: wiring only. NCORES can be set to 1 for a smaller chip.
+module tt_um_briefjosh_protoemu #(parameter NCORES = 2) (
     input  wire [7:0] ui_in,
     output wire [7:0] uo_out,
     input  wire [7:0] uio_in,

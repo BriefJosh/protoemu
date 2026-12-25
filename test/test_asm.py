@@ -37,3 +37,9 @@ def test_labels_constants_and_li():
 def test_errors(text):
     with pytest.raises(AsmError):
         assemble(text)
+
+
+def test_defines_replace_equ():
+    assert assemble(".equ N, 1\nLDI r1, N", {"N": 7})[0] == [0x09000007]
+    with pytest.raises(AsmError):
+        assemble("HALT", {"N": 7})

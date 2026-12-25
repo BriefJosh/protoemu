@@ -120,8 +120,12 @@ def encode(op, a, syms):
     raise AsmError(f"unknown instruction '{op}'")
 
 
-def assemble(text):
-    """Return (words, listing). The listing holds (address, word, clocks, source)."""
+def assemble(text, defines=None):
+    """Return (words, listing). The listing holds (address, word, clocks, source).
+
+    `defines` replaces the values of .equ constants that the program declares.
+    """
+    defines = dict(defines or {})
     syms, items, pc = {}, [], 0
     for n, raw in enumerate(text.splitlines(), 1):
         line = raw.split(";")[0].strip()
@@ -140,12 +144,14 @@ def assemble(text):
                     raise AsmError(".equ takes a name and a value")
                 if args[0] in syms:
                     raise AsmError(f"'{args[0]}' is defined twice")
-                syms[args[0]] = value(args[1], syms)
+                syms[args[0]] = defines.pop(args[0]) if args[0] in defines else value(args[1], syms)
                 continue
             items.append((n, pc, op, args, raw.rstrip()))
             pc += len(args) if op == ".word" else 2 if op.upper() == "LI" else 1
         except AsmError as e:
             raise AsmError(f"line {n}: {e}") from None
+    if defines:
+        raise AsmError(f"the program has no .equ for {', '.join(defines)}")
     if pc > 512:
         raise AsmError(f"program is {pc} words, the memory holds 512")
     words, listing = [], []
@@ -170,9 +176,10 @@ def main():
     ap.add_argument("source")
     ap.add_argument("-o", "--output")
     ap.add_argument("-l", "--listing", action="store_true")
+    ap.add_argument("-D", "--define", action="append", default=[], metavar="NAME=VALUE")
     o = ap.parse_args()
     try:
-        words, listing = assemble(open(o.source).read())
+        words, listing = assemble(open(o.source).read(), {k: int(v, 0) for k, v in (d.split("=") for d in o.define)})
     except AsmError as e:
         sys.exit(f"{o.source}: {e}")
     if o.listing:

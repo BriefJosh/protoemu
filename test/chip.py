@@ -54,18 +54,18 @@ class Chip:
     async def xfer(self, data):
         return (await self.bits(data)).to_bytes(len(data), "big")
 
-    async def load(self, source, core=0):
-        words, _ = assemble(source)
+    async def load(self, source, core=0, defines=None):
+        words, _ = assemble(source, defines)
         await self.xfer(hp.ctrl(core, 0))        # memory can only be written while the core is halted
         await self.xfer(hp.write_mem(core, 0, words))
 
-    async def run(self, source, core=0):
-        await self.load(source, core)
+    async def run(self, source, core=0, defines=None):
+        await self.load(source, core, defines)
         await self.xfer(hp.ctrl(core, hp.RUN | hp.RESTART))
 
-    async def run_file(self, name, core=0):
+    async def run_file(self, name, core=0, defines=None):
         with open(os.path.join(FIRMWARE, name)) as f:
-            await self.run(f.read(), core)
+            await self.run(f.read(), core, defines)
 
     async def pop(self, core=0):
         return hp.reply_words(await self.xfer(hp.fifo_read(core)), 2)[0]

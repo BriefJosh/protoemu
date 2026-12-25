@@ -171,6 +171,19 @@ async def pin_modes(dut):
 
 
 @cocotb.test(timeout_time=5, timeout_unit="ms")
+async def wait_only_sees_edges_that_come_later(dut):
+    """The core's own pin rises, reaches the program three clocks later, and WAIT starts a little later each time."""
+    chip = await new_chip(dut)
+    await chip.xfer(hp.config(loopback=0xFF))
+    seen = []
+    for delay in range(5):
+        got = await chip.results("PIN 0, low\nTSET 20\nWAITT\nTSET 40\nPIN 0, high\n" + "ADD r0, r0, 0\n" * delay +
+                                 "WAIT 0, rise, to\nLDI r1, 1\nBC 0, ok\nLDI r1, 0\nok: PUSH r1\nHALT", 1)
+        seen += got
+    assert seen == [1, 1, 0, 0, 0]
+
+
+@cocotb.test(timeout_time=5, timeout_unit="ms")
 async def reaction_time(dut):
     """Outside edge to pin change. The number goes in the documentation."""
     chip = await new_chip(dut)
