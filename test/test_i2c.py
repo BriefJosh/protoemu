@@ -2,7 +2,8 @@ import cocotb
 import hostproto_path  # noqa: F401
 import hostproto as hp
 from chip import new_chip
-from cocotb.triggers import ClockCycles, FallingEdge, Timer
+from cocotb.triggers import ClockCycles, Event, FallingEdge, First, Timer
+from cocotb.utils import get_sim_time
 
 SCL, SDA = 2, 3
 START, STOP, READ, NACK = 0x100, 0x200, 0x400, 0x800
@@ -13,21 +14,33 @@ STANDARD = dict(low=4700, high=4000, setup=250, start=4700, stop=4000, free=4700
 
 
 class Bus:
-    """Two wires with pull-ups. Checks every transfer against the I2C timing table."""
+    """Two wires with pull-ups. Checks every transfer against the I2C timing table.
 
-    def __init__(self, dut, chip, rules):
-        self.dut, self.chip, self.rules = dut, chip, rules
+    `lazy` looks at the wires only after something moved. It cannot be used with Memory, which counts clocks.
+    """
+
+    def __init__(self, dut, chip, rules, lazy=False):
+        self.dut, self.chip, self.rules, self.lazy = dut, chip, rules, lazy
+        self.moved = Event()
         self.scl = self.sda = 1             # what the test side does: 0 pulls low
         self.line = (1, 1)
         self.events, self.watchers = [], []
         cocotb.start_soon(self.run())
 
+    def __setattr__(self, name, value):
+        super().__setattr__(name, value)
+        if name in ("scl", "sda"):
+            self.moved.set()
+
     async def run(self):
         rise = fall = change = stop = start = -10**9
-        t = 0
         while True:
+            if self.lazy:
+                if not self.moved.is_set():
+                    await First(self.moved.wait(), self.dut.uio_oe.value_change)
+                self.moved.clear()
             await FallingEdge(self.dut.clk)
-            t += 20
+            t = get_sim_time("ns")
             for p in (SCL, SDA):
                 assert self.chip.pin(p) != 1, "an open-drain pin was driven high"
             scl = int(self.scl and self.chip.pin(SCL) is None)
