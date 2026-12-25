@@ -13,6 +13,7 @@
 .equ SCLK, 3
 .equ DRDY, 4
 .equ CSB,  1
+.equ SCLKB, 8
 .equ EDGE, 9                    ; watch SCLK and CS
 
 ; r0 bits to send     r1 bits received, with a 1 above them    r2 always 0        r3 what to do at the next deadline
@@ -22,17 +23,12 @@
 
         LDI   r2, 0
         PIN   DRDY, high
-        LDI   r6, FRAMES
-        ST    r6, [r2+cur]
         LDI   r6, 8             ; nothing to send yet: zeros
         LDI   r1, 0x80
 blank:  ST    r1, [r6+FRAMES-1]
         DJNZ  r6, blank
         LI    r1, 0xC0000080    ; a normal status word
         ST    r1, [r6+FRAMES]
-        ST    r2, [r2+after]
-        ST    r2, [r2+fault]
-        ST    r2, [r2+index]
         PINS  r5
         JAL   r7, reset
         AND   r6, r5, CSB
@@ -40,21 +36,26 @@ blank:  ST    r1, [r6+FRAMES-1]
 
 ; CS is high, or just went high.
 desel:  PIN   DOUT, release
-        LD    r6, [r2+after]
-        BR    r6, nz, ready     ; the next sample is already prepared
-        JAL   r4, prep
-ready:  LDI   r1, 1
+        LDI   r1, 1
         LD    r7, [r2+home]
         JAL   r4, point
+        ; Prepare the next sample in steps, looking at CS after each. A step may delay a read by 40 clocks, which is why
+        ; CS must fall 500 ns before SCLK rises. No steps near a deadline, or before the usual read after DRDY.
+idle:   SUB   r6, r3, mid
+        BR    r6, nn, high
+        LD    r6, [r2+step]
+        JR    r6
 high:   WCHG  r5, CSB, to
         BC    1, tickh
         AND   r6, r5, CSB
         BR    r6, nz, high
 select: PIN   DOUT, low
+        AND   r6, r5, SCLKB     ; SCLK may have risen already
+        BR    r6, nz, shift
 
 rise:   WCHG  r5, EDGE, to
         BC    1, tickr
-        OUT   r0, DOUT, msb
+shift:  OUT   r0, DOUT, msb
         AND   r6, r5, CSB
         BR    r6, nz, desel
 fall:   WCHG  r5, EDGE, to
@@ -68,7 +69,7 @@ fall:   WCHG  r5, EDGE, to
         AND   r1, r1, 0xFF
         JR    r7
 
-tickh:  LDI   r4, high
+tickh:  LDI   r4, look
         JR    r3
 tickr:  LDI   r4, rise
         JR    r3
@@ -128,10 +129,13 @@ mode:   ST    r6, [r2+home]
 done:   LD    r7, [r2+home]     ; the command is finished
         LDI   r1, 1
         JAL   r4, point
+        XOR   r6, r7, cont
+        XOR   r6, r6, r0
+        ST    r6, [r2+seen]
         JMP   rise
 begin:  XOR   r6, r3, sleep
         BR    r6, nz, done      ; already running
-        LI    r6, PERIOD-400
+        LI    r6, PERIOD-600
         TSET  r6
         LDI   r3, lift
         JMP   done
@@ -141,99 +145,125 @@ halt:   LDI   r3, sleep
 regop:  ST    r1, [r2+opcode]
         LDI   r7, count
         LDI   r0, 0
-        JMP   next
-count:  AND   r1, r1, 31        ; second byte: how many registers, less one
-        ADD   r1, r1, 1
-        ST    r1, [r2+left]
-        LD    r6, [r2+opcode]
-        AND   r1, r6, 0x40
-        AND   r6, r6, 15
-        ST    r6, [r2+opcode]   ; now the register number
-        LDI   r7, put
-        BR    r1, nz, next
-get:    LDI   r7, get
-        LD    r6, [r2+left]
-        BR    r6, z, done
-        SUB   r6, r6, 1
-        ST    r6, [r2+left]
         LD    r6, [r2+cur]
-        LD    r0, [r6]
-        BR    r0, nn, next      ; stuck low: the status word is zero too
-        LD    r6, [r2+opcode]
-        LD    r0, [r6+regs]
-        SHL   r0, r0, 24
-        ADD   r6, r6, 1
-        AND   r6, r6, 15
+        LD    r6, [r6]
+        BR    r6, n, next
+        AND   r6, r1, 0x40      ; DOUT is stuck low: registers read as zero too
+        BR    r6, nz, next
+        LDI   r7, next
+        JMP   next
+count:  LD    r0, [r2+opcode]   ; second byte: how many registers, less one
+        AND   r1, r1, 31
+        SHL   r1, r1, 4
+        AND   r6, r0, 15
+        OR    r6, r6, r1        ; r6 = registers still to come << 4 | register number
+        AND   r1, r0, 0x40
+        BR    r1, z, reg
         ST    r6, [r2+opcode]
+        LDI   r7, put
+        LDI   r0, 0
+        JMP   next
+get:    SHR   r6, r0, 8         ; r6 travels below the byte being sent, which saves the time of loading it
+        SUB   r6, r6, 16
+        BR    r6, n, done
+reg:    LDI   r7, get
+        AND   r1, r6, 15
+        LD    r1, [r1+regs]
+        SHL   r1, r1, 24
+        ADD   r6, r6, 1
+        OR    r0, r1, r6
         JMP   next
 put:    LD    r6, [r2+opcode]
-        BR    r6, z, skip       ; the ID register is read-only
-        ST    r1, [r6+regs]
-skip:   ADD   r6, r6, 1
-        AND   r6, r6, 15
+        AND   r0, r6, 15
+        BR    r0, z, skip       ; the ID register is read-only
+        ST    r1, [r0+regs]
+skip:   LDI   r0, 0
+        SUB   r6, r6, 15        ; one fewer to come, next register
         ST    r6, [r2+opcode]
-        LD    r6, [r2+left]
-        SUB   r6, r6, 1
-        ST    r6, [r2+left]
-        BR    r6, nz, next
+        BR    r6, nn, next
         JMP   done
 
 reset:  LDI   r6, 16            ; returns through r7
-copy:   LD    r1, [r6+rom-1]
-        ST    r1, [r6+regs-1]
-        DJNZ  r6, copy
+clear:  ST    r2, [r6+regs-1]
+        DJNZ  r6, clear
+        LDI   r1, 0x73
+        ST    r1, [r2+regs]
+        LDI   r1, 0x02
+        ST    r1, [r2+regs+1]
+        ST    r1, [r2+regs+10]
+        LDI   r1, 0x80
+        ST    r1, [r2+regs+2]
+        LDI   r1, 0x10
+        ST    r1, [r2+regs+3]
+        LDI   r1, 0x0C
+        ST    r1, [r2+regs+11]
         LDI   r6, cont
         ST    r6, [r2+home]
         LDI   r3, sleep
         TSET  0
         JR    r7
 
-; --- deadlines, in order: lift DRDY, change the frame 100 clocks later, publish lead-off, then drop DRDY ---
+; --- deadlines. The other registers belong to the transfer, so these use r6 only. At 1 MHz there is time for about 14
+; clocks each. `sleep` and `lift` come first: preparing is allowed while they are next.
 sleep:  TSET  30000
         JR    r4
-lift:   PIN   DRDY, high
+lift:   PIN   DRDY, high        ; 600 clocks before the next sample
+        XOR   r6, r7, cont
+        XOR   r6, r6, r0
+        ST    r6, [r2+seen]
         TADD  100
         LDI   r3, flip
         JR    r4
-flip:   LD    r6, [r2+after]
-        BR    r6, z, late
-flip2:  LD    r6, [r2+cur]
+mid:    LDI   r6, fetch         ; 1000 clocks after the sample
+        ST    r6, [r2+step]
+        LI    r6, PERIOD-1600
+        TADD  r6
+        LDI   r3, lift
+        JR    r4
+flip:   LD    r6, [r2+step]
+        XOR   r6, r6, high
+        BR    r6, nz, late
+        TADD  250
+        LDI   r3, swap
+        JR    r4
+late:   LD    r6, [r2+seen]     ; not prepared, because CS stayed low. Do it now if no transfer is under way
+        XOR   r6, r6, r0
+        BR    r6, z, now
+        XOR   r6, r7, cont
+        BR    r6, z, same
+        XOR   r6, r1, 1
+        BR    r6, nz, same
+now:    LD    r6, [r2+step]     ; one step. T has passed, so the next look at the pins comes straight back here
+        JR    r6
+same:   TADD  500               ; repeat the sample and its fault
+        LDI   r3, ends
+        JR    r4
+swap:   LD    r6, [r2+cur]
         XOR   r6, r6, 4
         ST    r6, [r2+cur]
-        TADD  200
-        LDI   r3, leads
-        ; Point the shifter at the first word if no transfer is under way.
-point:  XOR   r6, r1, 1
+        TADD  50
+        LDI   r3, aim
+        JR    r4
+aim:    LDI   r3, leads         ; send the new frame, unless a bit has gone out in the last 8 us
+        LD    r6, [r2+seen]
+        XOR   r6, r6, r0
+        BR    r6, z, load
+        JR    r4
+        ; Start at the first word when samples are sent without being asked.
+point:  XOR   r6, r7, cont
         BR    r6, nz, back
-        XOR   r6, r7, cont
-        BR    r6, nz, back
-        LD    r6, [r2+cur]
+load:   LD    r6, [r2+cur]
         ST    r6, [r2+pos]
         LD    r0, [r6]
 back:   JR    r4
 leads:  LD    r6, [r2+cur]
         LD    r6, [r6+3]
         ST    r6, [r2+regs+8]
-        LD    r3, [r2+after]
-        ST    r2, [r2+after]
-        TADD  100
+        TADD  200               ; `aim` left this to do
+        LDI   r3, ends
         JR    r4
-late:   LDI   r3, same          ; nothing prepared: prepare now, or repeat the sample if a transfer is under way
-        XOR   r6, r1, 1
-        BR    r6, nz, same
-        LD    r6, [r2+home]
-        XOR   r6, r6, r7
-        BR    r6, nz, same
-        ST    r4, [r2+saved]
-        JAL   r4, prep
-        LD    r4, [r2+saved]
-        LD    r7, [r2+home]
-        LDI   r0, 0
-        LDI   r1, 1
-        JMP   flip2
-same:   TADD  300
-        LDI   r3, good
-        JR    r4
+ends:   LD    r3, [r2+after]
+        JR    r3
 
 good:   PIN   DRDY, low
         FLAG  clr
@@ -246,91 +276,113 @@ drop:   PIN   DRDY, high        ; keeps the flag on the same clock as `bad`
 bad:    PIN   DRDY, low
         FLAG  set
         FLAG  mset
-tail:   LI    r6, PERIOD-400
-        TADD  r6
-        LDI   r3, lift
+tail:   TADD  1000
+        LDI   r3, mid
         JR    r4
 
-; --- prepare the next sample in the spare frame. Uses r0, r1, r6, r7 ---
-prep:   PULL  r0, nb
+; --- prepare the next sample in the spare frame. Each step uses r4, r5 and r6 and takes at most 27 clocks ---
+fetch:  PULL  r6, nb
         BC    1, kept
-        ST    r0, [r2+fault]
-kept:   LD    r0, [r2+fault]
-        LDI   r7, 0             ; fault type of this sample
-        BR    r0, z, sample
-        SHL   r6, r0, 16
-        BR    r6, z, active
-        SUB   r0, r0, 1         ; still counting down the delay
+        ST    r6, [r2+fault]
+kept:   LDI   r5, 0             ; fault type of this sample
+        LD    r6, [r2+fault]
+        BR    r6, z, typed
+        SHL   r4, r6, 16
+        BR    r4, z, active
+        SUB   r6, r6, 1         ; still counting down the delay
         JMP   keep
-active: SHR   r7, r0, 28
-        SHL   r6, r0, 4
-        BR    r6, z, sample     ; no length: stays until the next word
-        LI    r6, 0x10000
-        SUB   r0, r0, r6
-        SHL   r6, r0, 4
-        BR    r6, nz, keep
-        LDI   r0, 0             ; that was the last faulty sample
-keep:   ST    r0, [r2+fault]
+active: SHR   r5, r6, 28
+        SHL   r4, r6, 4
+        BR    r4, z, typed      ; no length: stays until the next word
+        LI    r4, 0x10000
+        SUB   r6, r6, r4
+        SHL   r4, r6, 4
+        BR    r4, nz, keep
+        LDI   r6, 0             ; that was the last faulty sample
+keep:   ST    r6, [r2+fault]
+typed:  ST    r5, [r2+type]
+        LDI   r6, sample
+stepped: ST   r6, [r2+step]
+look:   PINS  r5
+        AND   r6, r5, CSB
+        BR    r6, nz, idle
+        JMP   select
 
 sample: LD    r6, [r2+index]
         ADD   r6, r6, 1
-        XOR   r1, r6, HALF
-        BR    r1, nz, inside
+        XOR   r4, r6, HALF
+        BR    r4, nz, inside
         LDI   r6, 0
 inside: ST    r6, [r2+index]
-        SHR   r1, r6, 1
-        LD    r1, [r1+wave]
+        SHR   r4, r6, 1
+        LD    r4, [r4+wave]
         AND   r6, r6, 1
         BR    r6, z, even
-        SHR   r1, r1, 16
-even:   SHL   r1, r1, 16
-        OR    r1, r1, 0x80
-        XOR   r6, r7, 3
-        BR    r6, nz, moving
-        LD    r1, [r2+last]     ; frozen
-moving: ST    r1, [r2+last]
+        SHR   r4, r4, 16
+even:   SHL   r4, r4, 16
+        LD    r6, [r2+type]
+        XOR   r6, r6, 3
+        BR    r6, z, froze
+        ST    r4, [r2+last]
+froze:  LDI   r6, frame
+        JMP   stepped
 
-        LI    r0, 0xC0000080    ; status word
-        LD    r6, [r2+cur]
+frame:  LD    r6, [r2+cur]
         XOR   r6, r6, 4
+        LD    r5, [r2+last]
+        LDI   r4, 0x80
+        OR    r5, r5, r4
+        ST    r5, [r6+2]
+        ST    r4, [r6+1]
         ST    r2, [r6+3]
-        BR    r7, z, fine
-        SUB   r7, r7, 1
-        BR    r7, nz, not1
-        LUI   r0, 0xC200        ; IN2P_OFF
-        LI    r1, 0x7FFFFF80
-        LDI   r7, 4
-        ST    r7, [r6+3]
-        JMP   faulty
-not1:   SUB   r7, r7, 1
-        BR    r7, nz, not2
-        LDI   r7, drop
-        JMP   write
-not2:   SUB   r7, r7, 1
-        BR    r7, z, faulty
-        LDI   r0, 0x80          ; stuck low
-        LDI   r1, 0x80
-faulty: LDI   r7, bad
-        JMP   write
-fine:   LDI   r7, good
-write:  ST    r7, [r2+after]
-        ST    r0, [r6]
-        ST    r1, [r6+2]
-        LDI   r1, 0x80
-        ST    r1, [r6+1]
-        JR    r4
+        LUI   r4, 0xC000
+        ST    r4, [r6]
+        LDI   r6, finish
+        JMP   stepped
 
-cur:    .word 0                 ; frame being sent
+finish: LD    r6, [r2+cur]
+        XOR   r6, r6, 4
+        LD    r5, [r2+type]
+        LDI   r4, good
+        BR    r5, z, write
+        LDI   r4, drop
+        XOR   r5, r5, 2
+        BR    r5, z, write
+        LDI   r4, bad
+        XOR   r5, r5, 1         ; type 3, frozen
+        BR    r5, z, write
+        XOR   r5, r5, 2         ; type 1, detached
+        BR    r5, z, leadoff
+        LDI   r5, 0x80          ; stuck low
+        ST    r5, [r6]
+        ST    r5, [r6+2]
+write:  ST    r4, [r2+after]
+        LDI   r6, high
+        JMP   stepped
+leadoff: LDI  r6, open
+        JMP   stepped
+open:   LD    r6, [r2+cur]
+        XOR   r6, r6, 4
+        LDI   r4, bad
+        LI    r5, 0xC2000080    ; IN2P_OFF
+        ST    r5, [r6]
+        LI    r5, 0x7FFFFF80
+        ST    r5, [r6+2]
+        LDI   r5, 4
+        ST    r5, [r6+3]
+        JMP   write
+
+cur:    .word FRAMES                 ; frame being sent
 pos:    .word 0                 ; word being sent
-after:  .word 0                 ; how the prepared sample ends, or 0 when none is prepared
+step:   .word fetch             ; next step of the preparation, or `high` when a sample is ready
+after:  .word good              ; what to do when the prepared sample is due, or what was done for the last one
 home:   .word 0                 ; cmd or cont
 fault:  .word 0
+type:   .word 0
 index:  .word 0
 last:   .word 0
+seen:   .word 0                 ; r0 at the last `lift`, or another value when samples are not sent unasked
 opcode: .word 0
-left:   .word 0
-saved:  .word 0
-rom:    .word 0x73, 0x02, 0x80, 0x10, 0, 0, 0, 0, 0, 0, 0x02, 0x0C, 0, 0, 0, 0
 regs:   .word 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 .equ FRAMES, 504                ; two frames, 504-507 and 508-511
 

@@ -13,6 +13,7 @@ CS, DIN, DOUT, SCLK, DRDY = 0, 1, 2, 3, 4
 START, STOP, RESET, RDATAC, SDATAC, RDATA, RREG, WREG = 0x08, 0x0A, 0x06, 0x10, 0x11, 0x12, 0x20, 0x40
 DETACHED, DROPPED, FROZEN, STUCK = 1, 2, 3, 4
 FAST = 20000                                    # clocks per sample in most tests, a tenth of the real time
+FLIP = 200                                      # the sensor changes the frame 4 us before DRDY falls
 GATES = os.environ.get("GATES") == "yes"
 LIMIT = dict(timeout_time=60, timeout_unit="ms")
 LONG = dict(LIMIT, skip=GATES)                  # left out of the slow gate-level run
@@ -209,6 +210,79 @@ async def sample_clock_does_not_drift(dut):
     late = [t - times[0] - 200000 * k for k, t in enumerate(times)]
     dut._log.info("DRDY error in clocks: %s", late)
     assert max(map(abs, late)) <= 2
+
+
+async def sweep(dut, offsets, half, skip=2):
+    """Start one read at each of these offsets, in clocks from the moment a sample is due. Return what went wrong."""
+    period = 6000
+    chip, m = await sensor(dut, half, period)
+    await configure(m)
+    wave = waveform("ecg_ads1292r.s")
+    t0, n, wrong = await m.ready(), 0, []
+    for offset in offsets:
+        n += skip                                       # the samples in between are never read
+        await Timer(round((t0 + n * period + offset) * 20 - get_sim_time("ns")), "ns")
+        await m.select()
+        got = m.frame(await m.send(*[0] * 9))
+        await m.release()
+        # Until the frame changes the read must give the older sample, then the newer one. Always a whole one.
+        allowed = [k for k, right in ((n - 1, offset < -FLIP), (n, offset > -FLIP - 50)) if right]
+        if got not in [(0xC00000, 0, wave[(k + 1) % len(wave)]) for k in allowed]:
+            wrong.append((offset, "%06X %06X %d" % got, [wave[(k + 1) % len(wave)] for k in allowed]))
+    return wrong
+
+
+async def any_moment(dut, part, half=500):
+    """Every phase between SCLK and the deadlines. The deadlines are in the 600 clocks before a sample is due."""
+    early = [-4400 + 43 * k for k in range(105)]        # 43 and 50 clocks per bit have no common factor
+    late = list(range(-620, 60, 7)) + list(range(990, 1230, 6))
+    offsets = (early + late)[part::4]
+    wrong = await sweep(dut, offsets, half)
+    assert not wrong, f"{len(wrong)} of {len(offsets)} reads wrong: {wrong[:8]}"
+
+
+@cocotb.test(**LONG)
+async def reads_at_any_moment_1(dut):
+    await any_moment(dut, 0)
+
+
+@cocotb.test(**LONG)
+async def reads_at_any_moment_2(dut):
+    await any_moment(dut, 1)
+
+
+@cocotb.test(**LONG)
+async def reads_at_any_moment_3(dut):
+    await any_moment(dut, 2)
+
+
+@cocotb.test(**LONG)
+async def reads_at_any_moment_4(dut):
+    await any_moment(dut, 3)
+
+
+@cocotb.test(**LONG)
+async def commands_at_any_moment(dut):
+    """Register reads and on-demand reads that overlap the deadlines, in turn."""
+    period = 12000
+    chip, m = await sensor(dut, period=period)
+    await configure(m)
+    await m.command(SDATAC)
+    wave = waveform("ecg_ads1292r.s")
+    t0, n, wrong = await m.ready(), 0, []
+    for k in range(60):
+        n += 1
+        offset = -5600 + 93 * k
+        await Timer(round((t0 + n * period + offset) * 20 - get_sim_time("ns")), "ns")
+        if k % 2:
+            got = (await m.command(RREG, 11, *[0] * 12))[2:]
+            right = got == [0x73, 0x01, 0xE0, 0x10, 0, 0, 0, 0, 0, 0, 0x02, 0x0C]
+        else:
+            got = m.frame((await m.command(RDATA, *[0] * 9))[1:])
+            right = got in [(0xC00000, 0, wave[(n + i) % len(wave)]) for i in (0, 1)]
+        if not right:
+            wrong.append((offset, got))
+    assert not wrong, wrong[:5]
 
 
 @cocotb.test(**LONG)
