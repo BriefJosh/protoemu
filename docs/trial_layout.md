@@ -28,7 +28,7 @@ SRAM's LEF, the same cause as problem 1 below.
 
 These exceed library limits but do not cause a timing violation.
 
-- Six SRAM outputs drive more than their 0.064 pF limit in at least one corner, the worst 0.084 pF (`u_mem0`, `A_DOUT[2]`, slow corner).
+- Six SRAM outputs drive more than their 0.064 pF limit in at least one corner, the worst 0.085 pF (`u_mem0`, `A_DOUT[2]`).
 - Three SRAM inputs are slower than the 0.60 ns slope limit in the slow corner: `u_mem1` `A_DIN[4]` (0.79 ns) and
   `A_DIN[2]` (0.69 ns), `u_mem0` `A_WEN` (0.68 ns).
 - Sixteen cells exceed the fanout guideline of 8, the worst with 33 loads.
