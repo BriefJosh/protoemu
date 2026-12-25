@@ -271,7 +271,9 @@ async def ppg(dut):
     await chip.run_file("ppg_max30102.s", defines=dict(PERIOD=period), direct=True)
     began = clocks()
     await m.write(FIFO_CONFIG, 0x00, 3, 0x27)
-    await m.write(WR_PTR, 0, 0, 0)
+    cleared = clocks()
+    await m.write(WR_PTR, 0, 0, 0)                  # empties the queue
+    c.holds.append((cleared, clocks()))
     readings, held = [], []                         # (time it was complete, red, infrared); times SCL was held
 
     async def device():
@@ -316,7 +318,7 @@ async def ppg(dut):
         """The first sample from n on that reaches the queue."""
         while c.kind_of(n)[0] in (DROPPED, STUCK): n += 1
         return n
-    n = next((k for k in map(queued, range(5)) if readings[0][1:] == expected(k) and readings[1][1:] == expected(queued(k + 1))), 0)
+    n = c.ready(due, c.holds[0][1] - 1) + 1         # the first sample after the queue was emptied
     for end, *got in readings:
         n = queued(n)
         if tuple(got) != expected(n):
