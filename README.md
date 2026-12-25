@@ -1,42 +1,26 @@
-![](../../workflows/gds/badge.svg) ![](../../workflows/docs/badge.svg) ![](../../workflows/test/badge.svg) ![](../../workflows/fpga/badge.svg)
+# Programmable protocol emulator
 
-# Tiny Tapeout Verilog Project Template
+A small processor for Tiny Tapeout (IHP SG13CMOS5L, 8x4 tiles) that runs hardware protocols as firmware. An entry for
+the [Jane Street protocol emulator ASIC competition](https://blog.janestreet.com/protocol-emulator-asic-competition/).
 
-- [Read the documentation for project](docs/info.md)
+**Status: work in progress.** One core runs UART in simulation. The chip has not been fabricated.
 
-## What is Tiny Tapeout?
+- [Instruction set and timing contract](docs/isa.md)
+- [Datasheet page](docs/info.md)
 
-Tiny Tapeout is an educational project that aims to make it easier and cheaper than ever to get your digital and analog designs manufactured on a real chip.
+## Run the tests
 
-To learn more and get started, visit https://tinytapeout.com.
+Needs Python 3 and Icarus Verilog.
 
-## Set up your Verilog project
+    python3 -m venv .venv && . .venv/bin/activate
+    pip install -r test/requirements.txt
+    python -m pytest test/test_asm.py     # assembler
+    cd test && make                       # chip, all groups
+    make -j3 parallel                     # chip, groups in parallel
+    python ../tools/planted_bugs.py       # check that the tests catch deliberate bugs
 
-1. Add your Verilog files to the `src` folder.
-2. Edit the [info.yaml](info.yaml) and update information about your project, paying special attention to the `source_files` and `top_module` properties. If you are upgrading an existing Tiny Tapeout project, check out our [online info.yaml migration tool](https://tinytapeout.github.io/tt-yaml-upgrade-tool/).
-3. Edit [docs/info.md](docs/info.md) and add a description of your project.
-4. Adapt the testbench to your design. See [test/README.md](test/README.md) for more information.
+## Credits
 
-The GitHub action will automatically build the ASIC files using [LibreLane](https://www.zerotoasiccourse.com/terminology/librelane/).
-
-## Enable GitHub actions to build the results page
-
-- [Enabling GitHub Pages](https://tinytapeout.com/faq/#my-github-action-is-failing-on-the-pages-part)
-
-## Resources
-
-- [FAQ](https://tinytapeout.com/faq/)
-- [Digital design lessons](https://tinytapeout.com/digital_design/)
-- [Learn how semiconductors work](https://tinytapeout.com/siliwiz/)
-- [Join the community](https://tinytapeout.com/discord)
-- [Build your design locally](https://www.tinytapeout.com/guides/local-hardening/)
-
-## What next?
-
-- [Submit your design to the next shuttle](https://app.tinytapeout.com/).
-- Edit [this README](README.md) and explain your design, how it works, and how to test it.
-- Share your project on your social network of choice:
-  - LinkedIn [#tinytapeout](https://www.linkedin.com/search/results/content/?keywords=%23tinytapeout) [@TinyTapeout](https://www.linkedin.com/company/100708654/)
-  - Mastodon [#tinytapeout](https://chaos.social/tags/tinytapeout) [@matthewvenn](https://chaos.social/@matthewvenn)
-  - X (formerly Twitter) [#tinytapeout](https://twitter.com/hashtag/tinytapeout) [@tinytapeout](https://twitter.com/tinytapeout)
-  - Bluesky [@tinytapeout.com](https://bsky.app/profile/tinytapeout.com)
+The SRAM power step (`librelane_plugin_sram_pdn.py`, `odb_stripes.py`, `src/pdn_cfg.tcl`) comes from Tiny Tapeout's
+[CMOS5L SRAM example](https://github.com/TinyTapeout/ttihp-cmos5l-sram-example), adapted from Ken Pettit's PRISM. The
+SRAM simulation model in `test/sram_model` is from the IHP Open PDK. All are Apache-2.0.
