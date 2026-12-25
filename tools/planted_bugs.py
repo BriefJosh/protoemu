@@ -15,7 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# (test group that must notice, file, original text, buggy text). The original must appear exactly once.
+# (test group or formal proof that must notice, file, original text, buggy text). The original must appear exactly once.
 BUGS = [
     ("test_core", "core.v", ": npc - 9'd1;", ": npc;"),
     ("test_core", "core.v", "pin_oe <= 8'd0; pin_out <= 8'd0; flag <= 1'b0;", "flag <= 1'b0;"),
@@ -37,6 +37,11 @@ BUGS = [
     ("test_lockstep", "tt_um_briefjosh_protoemu.v", ".pin_in({flag[1-g], sampled})", ".pin_in({flag[g], sampled})"),
     ("test_spi", "core.v", "imm[4] ? {a[30:0], pv}", "imm[3] ? {a[30:0], pv}"),
     ("test_i2c", "pins.v", "(od & pull)", "(od & core_oe[7:0])"),
+    ("formal_pins", "pins.v", "~od & pp_out", "pp_out"),
+    ("formal_pins", "pins.v", "(~owner & core_oe[7:0])", "core_oe[7:0]"),
+    ("formal_fifo", "fifo.v", "if (do_pop)  rp", "if (pop)  rp"),
+    ("formal_core", "core.v", "WAITT: stall = !reached;", "WAITT: stall = !reached || first;"),
+    ("formal_core", "core.v", "pin_oe <= 8'd0; pin_out <= 8'd0; flag <= 1'b0;", "flag <= 1'b0;"),
     ("test_uart", "core.v", "TADD:  deadline <= deadline + src2", "TADD:  deadline <= now + src2"),
 ]
 
@@ -44,13 +49,19 @@ BUGS = [
 def check(bug):
     group, name, old, new = bug
     with tempfile.TemporaryDirectory() as tmp:
-        for d in ("src", "test", "tools", "firmware"):
-            shutil.copytree(ROOT / d, Path(tmp) / d, ignore=shutil.ignore_patterns("sim_build", "results*", "__pycache__"))
+        for d in ("src", "test", "tools", "firmware", "formal"):
+            shutil.copytree(ROOT / d, Path(tmp) / d, ignore=shutil.ignore_patterns("sim_build", "results*", "__pycache__", "*_prove", "*_cover"))
         path = Path(tmp) / "src" / name
         text = path.read_text()
         if text.count(old) != 1:
             return bug, "BAD PATTERN"
         path.write_text(text.replace(old, new))
+        if group.startswith("formal_"):
+            job = group.removeprefix("formal_") + "_prove"
+            out = subprocess.run(["make", job], cwd=Path(tmp) / "formal", capture_output=True, text=True, timeout=300).stdout
+            failed = re.search(r"failed assertion \S+\.(\w+)", out)
+            verdict = f"caught: {failed[1]}" if failed else "SURVIVED" if "DONE (PASS" in out else "NO RESULT"
+            return bug, verdict
         cwd = Path(tmp) / "test"
         env = {**os.environ, "PWD": str(cwd)}     # the Makefile uses $(PWD)
         try:
@@ -70,7 +81,7 @@ def main():
     bad = 0
     with ThreadPoolExecutor(jobs) as pool:
         for (group, name, old, new), verdict in pool.map(check, BUGS):
-            print(f"{group:14} {verdict:24} {name}: {old}  ->  {new}")
+            print(f"{group:14} {verdict:34} {name}: {old}  ->  {new}")
             bad += not verdict.startswith("caught")
     print(f"{len(BUGS) - bad} of {len(BUGS)} planted bugs caught")
     sys.exit(bad > 0)

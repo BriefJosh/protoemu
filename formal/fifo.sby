@@ -1,0 +1,21 @@
+[tasks]
+prove
+cover
+
+[options]
+prove: mode prove
+cover: mode cover
+depth 14
+
+[engines]
+smtbmc z3
+
+[script]
+read -formal fifo.v
+prep -top fifo
+async2sync
+dffunmap
+
+[files]
+../src/fifo.v
+fifo_props.vh

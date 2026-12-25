@@ -31,4 +31,7 @@ module fifo (
       level <= level + {2'b0, do_push} - {2'b0, do_pop};
     end
   end
+`ifdef FORMAL
+`include "fifo_props.vh"
+`endif
 endmodule

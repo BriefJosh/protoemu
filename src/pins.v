@@ -31,4 +31,7 @@ module pins (
     end
   end
   assign sampled = s2;
+`ifdef FORMAL
+`include "pins_props.vh"
+`endif
 endmodule

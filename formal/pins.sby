@@ -1,0 +1,21 @@
+[tasks]
+prove
+cover
+
+[options]
+prove: mode prove
+cover: mode cover
+depth 5
+
+[engines]
+smtbmc z3
+
+[script]
+read -formal pins.v
+prep -top pins
+async2sync
+dffunmap
+
+[files]
+../src/pins.v
+pins_props.vh

@@ -18,3 +18,4 @@ test/sim_build/
 test/results*.xml
 test/tb.fst
 test/log_*
+formal/*/

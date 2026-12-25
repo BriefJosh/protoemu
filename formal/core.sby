@@ -1,0 +1,22 @@
+[tasks]
+prove
+cover
+
+[options]
+prove: mode prove
+cover: mode cover
+prove: depth 8
+cover: depth 14
+
+[engines]
+smtbmc z3
+
+[script]
+read -formal core.v
+prep -top core
+async2sync
+dffunmap
+
+[files]
+../src/core.v
+core_props.vh

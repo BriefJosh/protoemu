@@ -211,4 +211,7 @@ module core (
       end
     end
   end
+`ifdef FORMAL
+`include "core_props.vh"
+`endif
 endmodule
