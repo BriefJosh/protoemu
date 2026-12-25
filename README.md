@@ -24,3 +24,7 @@ Needs Python 3 and Icarus Verilog.
 The SRAM power step (`librelane_plugin_sram_pdn.py`, `odb_stripes.py`, `src/pdn_cfg.tcl`) comes from Tiny Tapeout's
 [CMOS5L SRAM example](https://github.com/TinyTapeout/ttihp-cmos5l-sram-example), adapted from Ken Pettit's PRISM. The
 SRAM simulation model in `test/sram_model` is from the IHP Open PDK. All are Apache-2.0.
+
+`librelane_plugin_sram_power_check.py` works around a false alarm in the power check of LibreLane 3.1.0 (see the comment
+in that file). Its idea of a check-only view comes from
+[a report by red-coffee-spirit](https://github.com/TinyTapeout/ttihp-cmos5l-sram-example/issues/3).

@@ -34,9 +34,13 @@
   "//": "======== IHP SRAM macro (RM_IHPSG13_1P_512x32_c2_bm_bist) ========",
 
   "//": "Insert the Project.ExtendPowerStripes step (librelane_plugin_sram_pdn.py) after the PDN generator.",
+  "//": "Project.SramIRDropReport (librelane_plugin_sram_power_check.py) runs the power check against the SRAM's real metal.",
   "meta": {
     "flow": "Classic",
-    "substituting_steps": { "+OpenROAD.GeneratePDN": "Project.ExtendPowerStripes" }
+    "substituting_steps": {
+      "+OpenROAD.GeneratePDN": "Project.ExtendPowerStripes",
+      "OpenROAD.IRDropReport": "Project.SramIRDropReport"
+    }
   },
 
   "//": "Macro views straight from the PDK (sg13cmos5l_sram is a link to sg13g2_sram).",
