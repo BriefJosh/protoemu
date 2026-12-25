@@ -22,7 +22,7 @@ Needs Python 3 and Icarus Verilog.
     cd test && make                       # chip, all groups
     make -j6 parallel                     # chip, groups in parallel
     pip install -r ../formal/requirements.txt
-    make -C ../formal -j6                 # proofs of the pin block, the queues and the core's timing
+    make -C ../formal -j3                 # proofs of the pin block, the queues and the core's timing
     python ../tools/planted_bugs.py       # check that the tests and proofs catch deliberate bugs
 
 `test_sigrok` checks the protocols with sigrok's decoders. It is skipped unless `sigrok-cli` is installed.
