@@ -19,9 +19,14 @@ Drive the clock at 50 MHz. Assemble a program with `tools/asm.py`, load it over 
 | `spi_target.s` | Target, modes 0-3, up to 2 MHz | 0 CS, 1 MOSI, 2 MISO, 3 SCK |
 | `i2c_ctrl.s` | Controller, 400 kHz, or 100 kHz with other constants | 2 SCL, 3 SDA |
 | `i2c_target.s` | Target with 16 registers, address 0x42, up to 400 kHz | 2 SCL, 3 SDA |
+| `ecg_ads1292r.s` | ECG sensor: ADS1292R subset, SPI mode 1, up to 1 MHz | 0 CS, 1 DIN, 2 DOUT, 3 SCLK, 4 DRDY |
+| `ppg_max30102.s` | PPG sensor: MAX30102 subset, I2C address 0x57, up to 400 kHz | 2 SCL, 3 SDA, 4 INT |
+| `stopwatch.s` | Times an alarm after the other core's fault | `ui[3]` alarm |
+
+See [sensors.md](sensors.md) for the sensor programs and their faults.
 
 `asm.py -D NAME=VALUE` changes a program's constants, for example `-D CPOL=1`.
 
 ## External hardware
 
-None for UART and SPI. I2C needs pull-up resistors on its two pins, set to open-drain.
+None for UART and SPI. I2C needs pull-up resistors on its pins, set to open-drain.

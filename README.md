@@ -3,10 +3,13 @@
 A small processor for Tiny Tapeout (IHP SG13CMOS5L, 8x4 tiles) that runs hardware protocols as firmware. An entry for
 the [Jane Street protocol emulator ASIC competition](https://blog.janestreet.com/protocol-emulator-asic-competition/).
 
-**Status: work in progress.** Two cores run UART, SPI and I2C in simulation. The chip has not been fabricated.
+**Status: work in progress.** In simulation, one core plays an ECG or PPG sensor and applies
+faults while the other times the alarm of the device under test. UART, SPI and I2C also run in both roles. The chip has
+not been fabricated.
 
 - [Instruction set and timing contract](docs/isa.md)
 - [Datasheet page](docs/info.md)
+- [Sensor programs, faults and the stopwatch](docs/sensors.md)
 - [Trial layout results](docs/trial_layout.md)
 
 ## Run the tests
@@ -18,9 +21,16 @@ Needs Python 3 and Icarus Verilog.
     python -m pytest test/test_asm.py     # assembler
     cd test && make                       # chip, all groups
     make -j6 parallel                     # chip, groups in parallel
-    python ../tools/planted_bugs.py       # check that the tests catch deliberate bugs
+    pip install -r ../formal/requirements.txt
+    make -C ../formal -j6                 # proofs of the pin block, the queues and the core's timing
+    python ../tools/planted_bugs.py       # check that the tests and proofs catch deliberate bugs
+
+`test_sigrok` checks the protocols with sigrok's decoders. It is skipped unless `sigrok-cli` is installed.
 
 ## Credits
+
+The ECG and PPG excerpts are from PhysioNet, under the Open Data Commons Attribution License. See
+[docs/sensors.md](docs/sensors.md#recordings).
 
 The SRAM power step (`librelane_plugin_sram_pdn.py`, `odb_stripes.py`, `src/pdn_cfg.tcl`) comes from Tiny Tapeout's
 [CMOS5L SRAM example](https://github.com/TinyTapeout/ttihp-cmos5l-sram-example), adapted from Ken Pettit's PRISM. The
