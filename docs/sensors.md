@@ -7,7 +7,8 @@ test aid, not a medical device.
 ## Faults
 Send one word to the sensor's queue: `type << 28 | length << 16 | delay`. Length and delay count samples. Length 0 lasts
 until the next word, and the word 0 ends a fault. The next sample is prepared early, so a word can take effect up to one
-sample later than its delay says.
+sample later than its delay says. Samples count from when the sensor makes them ready. In the PPG program a transfer can
+hold that up.
 
 | Type | ECG program | PPG program |
 |---|---|---|
@@ -20,25 +21,31 @@ The core's flag rises in the clock after the fault takes effect, and its marker 
 
 ## Stopwatch
 Send the longest wait in clocks once. Each fault then returns one word: the time in 20 ns clocks, `0xFFFFFFFF` for no
-alarm, or `0xFFFFFFFE` if the alarm was already on. In simulation the ECG result was within 1 clock of the time between
-the faulty DRDY edge and the alarm edge, for delays from 12 to 30,000 clocks. Two faults without a good sample between
-them count as one.
+alarm, or `0xFFFFFFFE` if the alarm was already on. In simulation the result was within 1 clock of the time between the
+start of the fault and the alarm edge, for 1,245 random alarms with both sensors ([fault campaign](fault_campaign.md)).
+The shortest was 12 clocks. Two faults without a good sample between them count as one.
 
 ## What the ECG sensor leaves out (ADS1292R, TI SBAS502C)
-- SCLK up to 1 MHz. The real part accepts 20 MHz. Above 1 MHz the part needs a pause between command bytes.
+- SCLK up to 1 MHz, and CS must fall 500 ns before the first SCLK edge. The real part accepts 20 MHz. At 1.1 MHz a read
+  that overlaps a new sample can already lose a bit.
 - 250 samples per second whatever CONFIG1 says. The part's reset value means 500.
 - Channel 1 (respiration) reads zero. Gain, input selection and lead-off settings are stored and have no effect. The
   lead-off bit is reported even if LOFF_SENS is off.
 - No START, RESET or CLK pins: use the START and RESET commands. STANDBY, WAKEUP and OFFSETCAL do nothing. STOP takes
   effect at once instead of finishing the conversion, and the first sample comes one period after START.
 - START, STOP and RESET also work in continuous mode. The datasheet asks for SDATAC first.
-- If CS never rises and a transfer is still running 6 us before the next sample, that sample repeats the last one.
+- If CS stays low from 20 us after a sample, and a transfer is still running 10 us before the next one, that next sample
+  repeats the last one and its fault. If CS always stays low, do not start a read in the 10 us before DRDY falls.
+- **It forgives a mistake that the real part may not.** In continuous mode a read that overlaps a new sample still gives
+  the older sample, whole. The datasheet forbids reading within 4 tCLK (8 us) of DRDY in this mode. A monitor that
+  breaks this rule passes here.
 
 ## What the PPG sensor leaves out (MAX30102, 19-7740 rev 1)
 - 100 samples per second whatever the settings say. No averaging, no almost-full, temperature or ambient-light interrupt.
 - LED current, range and pulse width are stored and have no effect. Multi-LED mode always sends red, then infrared.
 - The revision ID reads 0.
-- A sample that falls due during a transfer is added when the transfer ends.
+- A sample that falls due during a transfer is added when the transfer ends, and a fault that starts with it starts then.
+  The stopwatch counts from that moment.
 
 ## Recordings
 Both are resampled, tilted so that the end meets the beginning, and looped. `tools/wave.py` repeats the conversion.

@@ -10,6 +10,7 @@ not been fabricated.
 - [Instruction set and timing contract](docs/isa.md)
 - [Datasheet page](docs/info.md)
 - [Sensor programs, faults and the stopwatch](docs/sensors.md)
+- [Fault campaign: 1,400 random faults](docs/fault_campaign.md)
 - [Trial layout results](docs/trial_layout.md)
 
 ## Run the tests
@@ -24,6 +25,7 @@ Needs Python 3 and Icarus Verilog.
     pip install -r ../formal/requirements.txt
     make -C ../formal -j3                 # proofs of the pin block, the queues and the core's timing
     python ../tools/planted_bugs.py       # check that the tests and proofs catch deliberate bugs
+    python ../tools/campaign.py           # 1,400 random faults, about 17 minutes
 
 `test_sigrok` checks the protocols with sigrok's decoders. It is skipped unless `sigrok-cli` is installed.
 
