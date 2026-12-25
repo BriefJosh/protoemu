@@ -3,10 +3,11 @@
 A small processor for Tiny Tapeout (IHP SG13CMOS5L, 8x4 tiles) that runs hardware protocols as firmware. An entry for
 the [Jane Street protocol emulator ASIC competition](https://blog.janestreet.com/protocol-emulator-asic-competition/).
 
-**Status: work in progress.** One core runs UART in simulation. The chip has not been fabricated.
+**Status: work in progress.** Two cores run UART, SPI and I2C in simulation. The chip has not been fabricated.
 
 - [Instruction set and timing contract](docs/isa.md)
 - [Datasheet page](docs/info.md)
+- [Trial layout results](docs/trial_layout.md)
 
 ## Run the tests
 
@@ -16,7 +17,7 @@ Needs Python 3 and Icarus Verilog.
     pip install -r test/requirements.txt
     python -m pytest test/test_asm.py     # assembler
     cd test && make                       # chip, all groups
-    make -j3 parallel                     # chip, groups in parallel
+    make -j6 parallel                     # chip, groups in parallel
     python ../tools/planted_bugs.py       # check that the tests catch deliberate bugs
 
 ## Credits

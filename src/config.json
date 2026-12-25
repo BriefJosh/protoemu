@@ -49,7 +49,8 @@
   "MACROS": {
     "RM_IHPSG13_1P_512x32_c2_bm_bist": {
       "instances": {
-        "u_mem0.sram": { "location": [3.36, 3.78], "orientation": "FS" }
+        "u_mem0.sram": { "location": [3.36, 3.78], "orientation": "FS" },
+        "two.u_mem1.sram": { "location": [430.48, 3.78], "orientation": "FS" }
       },
       "gds": ["pdk_dir::libs.ref/sg13cmos5l_sram/gds/RM_IHPSG13_1P_512x32_c2_bm_bist.gds"],
       "lef": ["pdk_dir::libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_512x32_c2_bm_bist.lef"],
@@ -64,7 +65,9 @@
   "//": "The SRAM has two supply rails (VDD!, VDDARRAY!) and one ground rail (VSS!).",
   "PDN_MACRO_CONNECTIONS": [
     "u_mem0\\.sram VPWR VGND VDD! VSS!",
-    "u_mem0\\.sram VPWR VGND VDDARRAY! VSS!"
+    "u_mem0\\.sram VPWR VGND VDDARRAY! VSS!",
+    "two\\.u_mem1\\.sram VPWR VGND VDD! VSS!",
+    "two\\.u_mem1\\.sram VPWR VGND VDDARRAY! VSS!"
   ],
 
   "//": "PDN: Skip connecting the SRAM by pdngen; it is powered by ExtendPowerStripes instead.",
