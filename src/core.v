@@ -151,14 +151,15 @@ module core (
   end
 
   integer i;
-  always @(posedge clk) begin
-    prev_in <= pin_in;
-    trap <= 1'b0;
+  always @(posedge clk or posedge rst) begin
     if (rst) begin
+      prev_in <= 14'd0; trap <= 1'b0;
       running <= 0; ir <= 0; ir_v <= 0; mem_ph <= 0; ld_wb <= 0; ld_rd <= 0; npc <= 0; fresh <= 1;
       stop <= 0; first <= 1; cflag <= 0; deadline <= 0; pin_out <= 0; pin_oe <= 0; flag <= 0; marker <= 0;
       for (i = 0; i < 8; i = i + 1) r[i] <= 32'd0;
     end else begin
+      prev_in <= pin_in;
+      trap <= 1'b0;
       if (wen) r[waddr] <= wval;
       if (running) begin
         first <= 1'b1;

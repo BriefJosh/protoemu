@@ -31,7 +31,7 @@ module host (
 
   reg [2:0] sck_s;
   reg [1:0] mosi_s, cs_s;
-  always @(posedge clk) begin
+  always @(posedge clk or posedge rst) begin
     if (rst) begin sck_s <= 0; mosi_s <= 0; cs_s <= 2'b11; end
     else begin sck_s <= {sck_s[1:0], sck_i}; mosi_s <= {mosi_s[0], mosi_i}; cs_s <= {cs_s[0], cs_n_i}; end
   end
@@ -62,71 +62,74 @@ module host (
 
   reg       ev_clr;
   reg [2:0] ev;            // {read empty, write full, memory busy}
-  always @(posedge clk) begin
-    ctl_wr <= 0; mem_en <= 0; mem_we <= 0; rx_push <= 0; tx_pop <= 0; ev <= 0; ev_clr <= 0;
+  always @(posedge clk or posedge rst) begin
     if (rst) begin
+      ctl_wr <= 0; mem_en <= 0; mem_we <= 0; rx_push <= 0; tx_pop <= 0; ev <= 0; ev_clr <= 0;
       state <= S_CMD; cnt <= 0; cmd <= 0; c <= 0; sh <= 0; tx <= 0; addr <= 0; frd_done <= 0; cfg <= 0;
       ctl_run <= 0; ctl_restart <= 0; mem_addr <= 0; mem_wdata <= 0;
-    end else if (!sel) begin
-      state <= S_CMD; cnt <= 0; tx <= 0; frd_done <= 0;
-    end else if (rise) begin
-      sh <= word[30:0];
-      cnt <= cnt + 5'd1;
-      case (state)
-        S_CMD: if (cnt == 5'd7) begin
-          cnt <= 0; cmd <= word[7:5]; c <= word[4];
-          case (word[7:5])
-            WMEM, RMEM: state <= S_ADDR;
-            FRD, STAT:  state <= S_DUMMY;
-            default:    state <= S_DATA;
-          endcase
-        end
-        S_ADDR: if (cnt == 5'd15) begin
-          cnt <= 0; addr <= word[8:0];
-          if (cmd == RMEM) begin
-            state <= S_DUMMY; mem_en <= busy ? 2'b00 : onehot; mem_addr <= word[8:0]; ev[0] <= busy;
-          end else state <= S_DATA;
-        end
-        S_DUMMY: if (cnt == 5'd7) begin
-          cnt <= 0; state <= S_DATA;
-          case (cmd)
-            RMEM: begin
-              tx <= busy ? 32'd0 : (c ? mem_rdata[63:32] : mem_rdata[31:0]);
-              mem_en <= busy ? 2'b00 : onehot; mem_addr <= addr + 9'd1; addr <= addr + 9'd1;
-            end
-            FRD: begin
-              tx <= (txl == 0) ? 32'd0 : (c ? tx_data[63:32] : tx_data[31:0]);
-              tx_pop <= (txl == 0) ? 2'b00 : onehot; ev[2] <= (txl == 0);
-            end
-            default: tx <= {st1, st0};
-          endcase
-        end
-        S_DATA: begin
-          tx <= {tx[30:0], 1'b0};
-          if (cmd == CTRL && cnt == 5'd7 && !frd_done) begin
-            ctl_wr <= onehot; ctl_run <= word[0]; ctl_restart <= word[1]; ev_clr <= word[2]; frd_done <= 1'b1;
+    end else begin
+      ctl_wr <= 0; mem_en <= 0; mem_we <= 0; rx_push <= 0; tx_pop <= 0; ev <= 0; ev_clr <= 0;
+      if (!sel) begin
+        state <= S_CMD; cnt <= 0; tx <= 0; frd_done <= 0;
+      end else if (rise) begin
+        sh <= word[30:0];
+        cnt <= cnt + 5'd1;
+        case (state)
+          S_CMD: if (cnt == 5'd7) begin
+            cnt <= 0; cmd <= word[7:5]; c <= word[4];
+            case (word[7:5])
+              WMEM, RMEM: state <= S_ADDR;
+              FRD, STAT:  state <= S_DUMMY;
+              default:    state <= S_DATA;
+            endcase
           end
-          if (cnt == 5'd31) case (cmd)
-            WMEM: begin
-              mem_wdata <= word; mem_addr <= addr; addr <= addr + 9'd1;
-              mem_en <= busy ? 2'b00 : onehot; mem_we <= !busy; ev[0] <= busy;
+          S_ADDR: if (cnt == 5'd15) begin
+            cnt <= 0; addr <= word[8:0];
+            if (cmd == RMEM) begin
+              state <= S_DUMMY; mem_en <= busy ? 2'b00 : onehot; mem_addr <= word[8:0]; ev[0] <= busy;
+            end else state <= S_DATA;
+          end
+          S_DUMMY: if (cnt == 5'd7) begin
+            cnt <= 0; state <= S_DATA;
+            case (cmd)
+              RMEM: begin
+                tx <= busy ? 32'd0 : (c ? mem_rdata[63:32] : mem_rdata[31:0]);
+                mem_en <= busy ? 2'b00 : onehot; mem_addr <= addr + 9'd1; addr <= addr + 9'd1;
+              end
+              FRD: begin
+                tx <= (txl == 0) ? 32'd0 : (c ? tx_data[63:32] : tx_data[31:0]);
+                tx_pop <= (txl == 0) ? 2'b00 : onehot; ev[2] <= (txl == 0);
+              end
+              default: tx <= {st1, st0};
+            endcase
+          end
+          S_DATA: begin
+            tx <= {tx[30:0], 1'b0};
+            if (cmd == CTRL && cnt == 5'd7 && !frd_done) begin
+              ctl_wr <= onehot; ctl_run <= word[0]; ctl_restart <= word[1]; ev_clr <= word[2]; frd_done <= 1'b1;
             end
-            RMEM: begin
-              tx <= busy ? 32'd0 : (c ? mem_rdata[63:32] : mem_rdata[31:0]);
-              mem_en <= busy ? 2'b00 : onehot; mem_addr <= addr + 9'd1; addr <= addr + 9'd1; ev[0] <= busy;
-            end
-            FWR: begin
-              mem_wdata <= word; rx_push <= (rxl == 3'd4) ? 2'b00 : onehot; ev[1] <= (rxl == 3'd4);
-            end
-            CONF: cfg <= word[23:0];
-            default: ;
-          endcase
-        end
-      endcase
+            if (cnt == 5'd31) case (cmd)
+              WMEM: begin
+                mem_wdata <= word; mem_addr <= addr; addr <= addr + 9'd1;
+                mem_en <= busy ? 2'b00 : onehot; mem_we <= !busy; ev[0] <= busy;
+              end
+              RMEM: begin
+                tx <= busy ? 32'd0 : (c ? mem_rdata[63:32] : mem_rdata[31:0]);
+                mem_en <= busy ? 2'b00 : onehot; mem_addr <= addr + 9'd1; addr <= addr + 9'd1; ev[0] <= busy;
+              end
+              FWR: begin
+                mem_wdata <= word; rx_push <= (rxl == 3'd4) ? 2'b00 : onehot; ev[1] <= (rxl == 3'd4);
+              end
+              CONF: cfg <= word[23:0];
+              default: ;
+            endcase
+          end
+        endcase
+      end
     end
   end
 
-  always @(posedge clk) begin
+  always @(posedge clk or posedge rst) begin
     if (rst) begin e0 <= 0; e1 <= 0; end
     else begin
       e0 <= ((ev_clr && !c) ? 4'd0 : e0) | {c ? 3'd0 : ev, trap[0]};

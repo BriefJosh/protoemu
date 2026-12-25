@@ -15,11 +15,12 @@ module tt_um_briefjosh_protoemu #(parameter NCORES = 1) (
     input  wire       rst_n
 );
   reg [1:0] rst_s;
-  always @(posedge clk) rst_s <= {rst_s[0], !rst_n};
+  // Reset starts at once and ends on a clock edge. It drives the flip-flops' own reset pins.
+  always @(posedge clk or negedge rst_n) if (!rst_n) rst_s <= 2'b11; else rst_s <= {rst_s[0], 1'b0};
   wire rst = rst_s[1];
 
   reg [31:0] now;
-  always @(posedge clk) if (rst) now <= 0; else now <= now + 32'd1;
+  always @(posedge clk or posedge rst) if (rst) now <= 0; else now <= now + 32'd1;
 
   wire [23:0] cfg;
   wire [1:0]  ctl_wr, running, trap, flag, marker, err;
@@ -66,7 +67,7 @@ module tt_um_briefjosh_protoemu #(parameter NCORES = 1) (
         wire        en, we, rx_empty, tx_full, rx_pop, tx_push;
         wire [8:0]  ad;
         wire [31:0] wd, rxq, txq;
-        wire        flush = rst || (ctl_wr[g] && ctl_restart);
+        wire        flush = ctl_wr[g] && ctl_restart;
         core u_core (
             .clk(clk), .rst(rst), .ctl_wr(ctl_wr[g]), .ctl_run(ctl_run), .ctl_restart(ctl_restart),
             .running(running[g]), .trap(trap[g]),
@@ -80,10 +81,10 @@ module tt_um_briefjosh_protoemu #(parameter NCORES = 1) (
         assign m_wdata[32*g +: 32] = running[g] ? wd : h_wdata;
         /* verilator lint_off PINCONNECTEMPTY */
         fifo u_rx (
-            .clk(clk), .rst(flush), .push(rx_push[g]), .din(h_rx), .pop(rx_pop), .dout(rxq),
+            .clk(clk), .rst(rst), .flush(flush), .push(rx_push[g]), .din(h_rx), .pop(rx_pop), .dout(rxq),
             .level(rx_level[3*g +: 3]), .empty(rx_empty), .full());
         fifo u_tx (
-            .clk(clk), .rst(flush), .push(tx_push), .din(txq), .pop(tx_pop[g]), .dout(tx_data[32*g +: 32]),
+            .clk(clk), .rst(rst), .flush(flush), .push(tx_push), .din(txq), .pop(tx_pop[g]), .dout(tx_data[32*g +: 32]),
             .level(tx_level[3*g +: 3]), .empty(), .full(tx_full));
         /* verilator lint_on PINCONNECTEMPTY */
       end else begin : off

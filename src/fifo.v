@@ -2,7 +2,8 @@
 // Four-entry, 32-bit queue. Pushes when full and pops when empty are ignored.
 module fifo (
     input  wire        clk,
-    input  wire        rst,
+    input  wire        rst,       // asynchronous
+    input  wire        flush,     // empties the queue
     input  wire        push,
     input  wire [31:0] din,
     input  wire        pop,
@@ -18,9 +19,11 @@ module fifo (
   assign dout  = mem[rp];
   wire do_push = push && !full;
   wire do_pop  = pop && !empty;
-  always @(posedge clk) begin
-    if (do_push) mem[wp] <= din;
+  always @(posedge clk) if (do_push) mem[wp] <= din;
+  always @(posedge clk or posedge rst) begin
     if (rst) begin
+      rp <= 0; wp <= 0; level <= 0;
+    end else if (flush) begin
       rp <= 0; wp <= 0; level <= 0;
     end else begin
       if (do_push) wp <= wp + 2'd1;

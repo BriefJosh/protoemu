@@ -22,7 +22,7 @@ module pins (
   assign pad_out = ~od & pp_out;  // an open-drain pin only ever outputs low
   wire [7:0] resolved = pad_out | ~pad_oe;  // an undriven pin reads high
   reg [12:0] s1, s2;
-  always @(posedge clk) begin
+  always @(posedge clk or posedge rst) begin
     if (rst) begin
       s1 <= 13'h1FFF; s2 <= 13'h1FFF;
     end else begin
