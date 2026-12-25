@@ -54,18 +54,27 @@ class Chip:
     async def xfer(self, data):
         return (await self.bits(data)).to_bytes(len(data), "big")
 
-    async def load(self, source, core=0, defines=None):
+    async def load(self, source, core=0, defines=None, direct=False):
+        """Load through the host port. `direct` writes the memory model instead, which saves 8 s for a long program."""
         words, _ = assemble(source, defines)
         await self.xfer(hp.ctrl(core, 0))        # memory can only be written while the core is halted
-        await self.xfer(hp.write_mem(core, 0, words))
+        if direct and os.environ.get("GATES") != "yes":
+            top = self.dut.user_project
+            sram = (top.two.u_mem1 if core else top.u_mem0).sram
+            for i, w in enumerate(words):
+                sram.i_SRAM_1P_behavioral_bm_bist.memory[i].value = w
+            await ClockCycles(self.dut.clk, 2)
+            await FallingEdge(self.dut.clk)
+        else:
+            await self.xfer(hp.write_mem(core, 0, words))
 
-    async def run(self, source, core=0, defines=None):
-        await self.load(source, core, defines)
+    async def run(self, source, core=0, defines=None, direct=False):
+        await self.load(source, core, defines, direct)
         await self.xfer(hp.ctrl(core, hp.RUN | hp.RESTART))
 
-    async def run_file(self, name, core=0, defines=None):
+    async def run_file(self, name, core=0, defines=None, direct=False):
         with open(os.path.join(FIRMWARE, name)) as f:
-            await self.run(f.read(), core, defines)
+            await self.run(f.read(), core, defines, direct)
 
     async def pop(self, core=0):
         return hp.reply_words(await self.xfer(hp.fifo_read(core)), 2)[0]
