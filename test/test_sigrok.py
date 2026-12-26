@@ -19,6 +19,7 @@ from test_i2c import FAST, READ, STOP, Bus, NACK, command
 from test_i2c import START as I2C_START
 from test_ppg import FIFO_CONFIG, MODE, OPEN_DRAIN, PART, WR_PTR
 from test_ppg import Monitor as PulseMonitor
+from test_ps2 import key, keyboard
 from test_spi import LAST, Driver
 
 SIGROK = os.environ.get("SIGROK_CLI") or shutil.which("sigrok-cli")
@@ -142,3 +143,21 @@ async def ppg_sensor(dut):
     data = "".join(re.findall(r"Data read: (\w\w)", " ".join(seen)))
     assert f"{red:06X}{infrared:06X}" in data
     assert tap.decode("i2c:scl=2:sda=3", "warnings") == []
+
+
+@cocotb.test(**OPTIONS)
+async def ps2_keyboard(dut):
+    """The decoder ends a byte at the next falling clock edge. Computers make one by holding the clock after each byte."""
+    chip, pc = await keyboard(dut)
+    tap = Tap(dut)
+    codes = [0x1C, 0xF0, 0x1C, 0xE0, 0x75, 0xFF, 0x01]
+    for i in range(0, len(codes), 4): await key(chip, *codes[i:i + 4])
+    for c in codes:
+        assert await pc.byte() == c
+        await pc.until(lambda: pc.line[0], 60, "end of the last clock pulse")
+        await Timer(1, "us")
+        await pc.hold()
+        pc.pull(clk=1)
+    await Timer(20, "us")
+    assert tap.decode("ps2:clk=2:data=3", "word") == [f"Data: {c:02x}" for c in codes]
+    assert tap.decode("ps2:clk=2:data=3", "parity-ok:parity-err") == ["Parity OK"] * len(codes)
