@@ -15,6 +15,7 @@ cocotb and Icarus Verilog drive the whole chip through its pins (`tb.v`), as a h
 | `test_lockstep` | Random programs on both cores against the Python model (`tools/iss.py`), every register and pin on every clock |
 | `test_uart`, `test_spi`, `test_i2c` | Each protocol in both roles against an independent Python model |
 | `test_ecg`, `test_ppg` | The sensor programs against monitors written from the datasheets |
+| `test_ps2` | The PS/2 keyboard against a computer written from IBM's manual ([flexibility trial](../docs/flexibility_trial.md)) |
 | `test_scenario` | A fault, a monitor that notices it, and the stopwatch |
 | `test_campaign` | A few random faults at random moments. `tools/campaign.py` runs 1,400 |
 | `test_demo_board` | The unchanged demo-board script, from power-up to a measured time |

@@ -21,6 +21,7 @@ Drive the clock at 50 MHz. Assemble a program with `tools/asm.py`, load it over 
 | `i2c_target.s` | Target with 16 registers, address 0x42, up to 400 kHz | 2 SCL, 3 SDA |
 | `ecg_ads1292r.s` | ECG sensor: ADS1292R subset, SPI mode 1, up to 1 MHz | 0 CS, 1 DIN, 2 DOUT, 3 SCLK, 4 DRDY |
 | `ppg_max30102.s` | PPG sensor: MAX30102 subset, I2C address 0x57, up to 400 kHz | 2 SCL, 3 SDA, 4 INT |
+| `ps2_keyboard.s` | PS/2 keyboard, 12.5 kHz | 2 clock, 3 data |
 | `stopwatch.s` | Times an alarm after the other core's fault | `ui[3]` alarm |
 
 See [sensors.md](sensors.md) for the sensor programs and their faults.
@@ -29,4 +30,5 @@ See [sensors.md](sensors.md) for the sensor programs and their faults.
 
 ## External hardware
 
-None for UART and SPI. I2C needs pull-up resistors on its pins, set to open-drain.
+None for UART and SPI. I2C and PS/2 need pull-up resistors on their pins, set to open-drain. A real PS/2 port works at 5 V
+and the chip's pins do not, so it also needs a level shifter.

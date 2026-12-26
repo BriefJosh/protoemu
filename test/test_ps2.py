@@ -185,13 +185,13 @@ class Computer:
         assert got == list(answer), f"{value:02X} was answered with {bytes(got).hex(' ')}"
 
 
-async def keyboard(dut, bat=2000, passed=True):
+async def keyboard(dut, bat=2000):
     chip = await new_chip(dut)
     dut.uio_in.value = 0xFF
     await chip.xfer(hp.config(open_drain=OPEN_DRAIN))
     pc = Computer(dut, chip)
     await chip.run_file("ps2_keyboard.s", defines=dict(US=US, BAT=bat * US), direct=True)
-    if passed: assert await pc.byte(bat + 2000) == PASSED
+    assert await pc.byte(bat + 2000) == PASSED
     return chip, pc
 
 
