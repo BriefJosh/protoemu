@@ -31,10 +31,8 @@ blank:  ST    r1, [r6+FRAMES-1]
         ST    r1, [r6+FRAMES]
         PINS  r5
         JAL   r7, reset
-        AND   r6, r5, CSB
-        BR    r6, z, select
 
-; CS is high, or just went high.
+; CS is high, or just went high. The program also starts here if CS is low: `look` finds that out.
 desel:  PIN   DOUT, release
         LDI   r1, 1
         LD    r7, [r2+home]

@@ -180,6 +180,23 @@ async def cs_may_stay_low(dut):
 
 
 @cocotb.test(**LONG)
+async def cs_may_be_low_from_the_start(dut):
+    """The device under test holds CS low before the sensor program runs, and never lets go."""
+    chip = await new_chip(dut)
+    m = Monitor(dut)
+    m.put(cs=0)
+    await chip.run_file("ecg_ads1292r.s", defines=dict(PERIOD=FAST), direct=True)
+    await Timer(20, "us")
+    await m.send(SDATAC)
+    assert (await m.send(RREG, 0, 0))[2] == 0x73, "the first command was lost"
+    await m.send(RDATAC, START)
+    for _ in range(2):
+        await m.ready()
+        await Timer(2, "us")
+        assert (await m.send(*[0] * 9))[:3] == [0xC0, 0, 0]
+
+
+@cocotb.test(**LONG)
 async def reads_on_demand(dut):
     """RDATA, including a read that is still running when the next sample arrives."""
     chip, m = await sensor(dut)
