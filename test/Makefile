@@ -4,7 +4,7 @@ SIM ?= icarus
 TOPLEVEL_LANG ?= verilog
 SRC_DIR = $(PWD)/../src
 PROJECT_SOURCES = tt_um_briefjosh_protoemu.v host.v core.v pins.v fifo.v imem.v sram_bb.v
-GROUPS_ALL = test_host test_core test_uart test_spi test_i2c test_ecg test_ppg test_scenario test_sigrok test_campaign test_lockstep
+GROUPS_ALL = test_host test_core test_uart test_spi test_i2c test_ecg test_ppg test_scenario test_sigrok test_campaign test_demo_board test_lockstep
 
 COMPILE_ARGS += -DFUNCTIONAL -DSIM -I$(SRC_DIR)
 VERILOG_SOURCES += $(PWD)/sram_model/RM_IHPSG13_1P_512x32_c2_bm_bist.v $(PWD)/sram_model/RM_IHPSG13_1P_core_behavioral_bm_bist.v

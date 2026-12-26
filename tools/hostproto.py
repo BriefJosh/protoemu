@@ -1,4 +1,4 @@
-"""Byte frames for the chip's host port. Used by the tests and, later, by the demo-board script."""
+"""Byte frames for the chip's host port. Used by the tests and the demo-board script, so it must also run in MicroPython."""
 
 RUN, RESTART, CLEAR = 1, 2, 4
 

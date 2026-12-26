@@ -54,3 +54,7 @@ quiet. `reads_at_any_moment` and `commands_at_any_moment` in `test/test_ecg.py` 
 
 One later run reported 34 wrong PPG readings. The sensor was right: the check had guessed the first sample from its
 value, and a frozen sample made two answers fit. The check now uses the clock, and all 400 PPG faults were run again.
+
+The campaign did not notice that the ECG program lost its first command if CS was already low when the program started,
+because the simulated monitor always starts with CS high. The [board demo](demo_board.md) showed it. After the fix the
+1,000 ECG faults were run again, with the same results.

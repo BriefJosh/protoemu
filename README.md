@@ -11,6 +11,7 @@ not been fabricated.
 - [Datasheet page](docs/info.md)
 - [Sensor programs, faults and the stopwatch](docs/sensors.md)
 - [Fault campaign: 1,400 random faults](docs/fault_campaign.md)
+- [Demo on the Tiny Tapeout board](docs/demo_board.md)
 - [Trial layout results](docs/trial_layout.md)
 
 ## Run the tests
