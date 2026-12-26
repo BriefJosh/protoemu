@@ -69,3 +69,45 @@ The trial passes if **all** of these hold in simulation:
   that, so only the interrupted byte is repeated.
 - The computer does not interrupt between the tenth clock pulse and the eleventh. The manual says that it must then
   receive the byte.
+
+## Result
+**Passed: all nine criteria, in simulation at the real speed.** The program is `firmware/ps2_keyboard.s`, 360 words on one
+core. `src/` and `tools/asm.py` are the same as at `rtl-freeze`. Runs of 26 December 2026, on commit `4593d7d`:
+
+| Criterion | Runs | Result |
+|---|---|---|
+| 1 Sending | Every value from 01 to FF as a scan code, 00 as the overrun code | All arrive, every edge within the limits |
+| 2 Receiving | 00 to EC as option bytes, ED to FF as commands | All received |
+| 3 Open drain | Checked in every run | Never driven high |
+| 4 Commands | Every command, with good and bad option bytes. The full 480 ms self-test | All answers right. `AA` 481 ms after the acknowledgement |
+| 5 Errors | Wrong parity, missing stop bit, a computer that gives up, repeats | All right |
+| 6 Interruptions | 500 in 10 runs: 243 of scan codes, 257 in rounds that also interrupt an answer | Nothing lost or doubled |
+| 7 Buffer | 16, 17 and 18 codes, and a key of four codes that does not fit | As in the manual |
+| 8 sigrok | 7 bytes, value and parity | All right |
+| 9 Size | 360 of 512 words | Fits |
+
+To repeat them, in `test/` (`US=50` is the real speed, the default is ten times faster):
+
+    make GROUP=test_ps2 US=50 VALUES=0:1 INTERRUPTIONS=50 SEED=100      # and seeds 101 to 109 for the interruptions
+    COCOTB_TEST_FILTER=reset make GROUP=test_ps2 US=50 BAT_US=480000    # the full self-test, about 40 minutes
+
+### What went wrong on the way
+The computer model found two mistakes in the first versions of the program:
+
+- A byte was sent twice if the computer pulled the clock low right after its last pulse. At that point the byte counts
+  as sent.
+- After an overrun, a short key was still accepted. The manual says that further keys are lost until the computer allows
+  output again.
+
+Bugs planted in the program showed two gaps in the tests, which were then closed: a missing stop bit that happened to
+look like wrong parity, and an old answer that was sent after a repeat. `tools/planted_bugs.py` now holds 15 such bugs.
+
+### What this does not show
+- Nothing was measured on a chip or on a real computer. A PS/2 port works at 5 V and the
+  [inputs of the demo board are not 5 V tolerant](https://www.tinytapeout.com/specs/gpio/), so it needs a level shifter.
+- The program and the computer model have the same author, so both could share a misreading of the manual. Only sigrok is
+  independent, and it checks only what the keyboard sends.
+- sigrok's decoder needs one more falling clock edge to finish a byte. The test makes one by holding the clock after each
+  byte, as the manual allows a computer to do. Without it the decoder loses its place after the first byte.
+- PS/2 is slow: half a clock period is 2,000 clocks of the chip. This trial says nothing about fast protocols.
+- One protocol was tried, not all six.

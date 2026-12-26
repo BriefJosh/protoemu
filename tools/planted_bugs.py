@@ -16,6 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 # (test group or formal proof that must notice, file, original text, buggy text). The original must appear exactly once.
+# "group/test" runs only that test. Files are in src unless they have a folder.
 BUGS = [
     ("test_core", "core.v", ": npc - 9'd1;", ": npc;"),
     ("test_core", "core.v", "pin_oe <= 8'd0; pin_out <= 8'd0; flag <= 1'b0;", "flag <= 1'b0;"),
@@ -45,13 +46,37 @@ BUGS = [
     ("test_uart", "core.v", "TADD:  deadline <= deadline + src2", "TADD:  deadline <= now + src2"),
 ]
 
+# In the PS/2 program, to check the tests of docs/flexibility_trial.md.
+PS2 = "firmware/ps2_keyboard.s"
+BUGS += [("test_ps2/" + test, PS2, old, new) for test, old, new in [
+    ("every_byte_arrives", "XOR   r6, r6, 1\n        SHL   r6, r6, 9", "SHL   r6, r6, 9"),
+    ("keys_wait", "BR    r6, z, quit\n        OUT   r0, DATA, lsb\n        TADD  20*US",
+                  "BR    r6, z, quit\n        OUT   r0, DATA, lsb\n        TADD  27*US"),
+    ("keys_wait", "idle:   TSET  52*US", "idle:   TSET  20*US"),
+    ("every_byte_is_received", "TADD  15*US\n        WAITT\n        IN    r1", "TADD  2*US\n        WAITT\n        IN    r1"),
+    ("every_byte_is_received", "TADD  15*US\n        WAITT\n        IN    r1, DATA, lsb\n        TADD  5*US",
+                               "TADD  28*US\n        WAITT\n        IN    r1, DATA, lsb\n        TADD  1*US"),
+    ("buffer_holds", "DJNZ  r2, next\n",
+                     "PINS  r5\n        AND   r6, r5, CLKB\n        BR    r6, z, quit\n        DJNZ  r2, next\n"),
+    ("buffer_holds", "SUB   r4, r4, 17", "SUB   r4, r4, 18"),
+    ("buffer_holds", "noopt:  AND   r5, r4, CLEAR", "noopt:  AND   r5, r4, 512"),
+    ("errors_are", "XOR   r6, r1, 0xFE      ;", "XOR   r6, r1, 0xFF      ;"),
+    ("errors_are", "        BR    r4, nz, bad\n", ""),
+    ("errors_are", "BR    r5, nz, idle\n        ST    r6, [r3+answer]", "JMP   idle\n        ST    r6, [r3+answer]"),
+    ("reset_and", "BR    r6, nz, restart", "BR    r6, nz, start"),
+    ("every_command", ".word CLEAR+ENABLE ", ".word CLEAR+ENABLE+INVALID "),
+    ("keys_wait", "BR    r6, z, keys\n        LD    r6, [r3+over]", "LD    r6, [r3+over]"),
+    ("identification", "0x183ABFA", "0x1AB83FA"),
+]]
+
 
 def check(bug):
     group, name, old, new = bug
+    group, _, test = group.partition("/")
     with tempfile.TemporaryDirectory() as tmp:
         for d in ("src", "test", "tools", "firmware", "formal"):
             shutil.copytree(ROOT / d, Path(tmp) / d, ignore=shutil.ignore_patterns("sim_build", "results*", "__pycache__", "*_prove", "*_cover"))
-        path = Path(tmp) / "src" / name
+        path = Path(tmp) / (name if "/" in name else "src/" + name)
         text = path.read_text()
         if text.count(old) != 1:
             return bug, "BAD PATTERN"
@@ -64,6 +89,7 @@ def check(bug):
             return bug, verdict
         cwd = Path(tmp) / "test"
         env = {**os.environ, "PWD": str(cwd)}     # the Makefile uses $(PWD)
+        if test: env["COCOTB_TEST_FILTER"] = test
         try:
             out = subprocess.run(["make", f"GROUP={group}", "sim"], cwd=cwd, env=env, capture_output=True, text=True, timeout=300).stdout
         except subprocess.TimeoutExpired:
@@ -81,7 +107,8 @@ def main():
     bad = 0
     with ThreadPoolExecutor(jobs) as pool:
         for (group, name, old, new), verdict in pool.map(check, BUGS):
-            print(f"{group:14} {verdict:34} {name}: {old}  ->  {new}")
+            old, new = (" / ".join(line.strip() for line in t.strip().split("\n")) for t in (old, new))
+            print(f"{group:31} {verdict:34} {name}: {old}  ->  {new or '(nothing)'}")
             bad += not verdict.startswith("caught")
     print(f"{len(BUGS) - bad} of {len(BUGS)} planted bugs caught")
     sys.exit(bad > 0)

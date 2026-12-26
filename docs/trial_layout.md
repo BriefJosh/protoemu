@@ -3,6 +3,12 @@
 Tiny Tapeout `ttihp27a` action, LibreLane 3.1.0, IHP SG13CMOS5L, 8x4 tiles. Nothing here has been measured on silicon.
 All runs are marked as failed because their `viewer` job needs GitHub Pages, which is off for this repository.
 
+## The frozen hardware
+
+[Build of the commit tagged `rtl-freeze`](https://github.com/BriefJosh/protoemu/actions/runs/51901095380),
+26 December 2026. `src/` and the layout settings are the same as in the build below, and so are the timing, area, power
+and error numbers. Precheck: 10 of 10. Gate-level tests: 39 of 39, and 35 more only run on the source code.
+
 ## Two cores, with sensor programs and repaired pins
 
 [Build of 26 December 2026](https://github.com/BriefJosh/protoemu/actions/runs/51868573680), commit `10b6873`. The hardware is the same as in the build below.
