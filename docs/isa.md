@@ -13,8 +13,9 @@ The fetched word is registered before it executes. Costs are fixed:
 
 The two cores never slow each other down. The only shared state is the pins, the flags and the read-only counter.
 
-Input pins pass through two flip-flops. Pin outputs are registered. Expected reaction from an outside edge to a
-pin change is about 5 clocks (100 ns) plus about 10 ns of pad delay. The test suite must measure the real number.
+Input pins pass through two flip-flops. Pin outputs are registered. A `WAIT` followed by a `PIN` changes the output at
+the fourth clock edge after the outside edge, so 60 to 80 ns later at 50 MHz, plus the delay of the pads. The test
+`reaction_time` in `test/test_core.py` measures this in simulation.
 
 ## Instruction set
 

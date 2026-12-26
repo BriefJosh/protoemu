@@ -3,7 +3,7 @@
 A small processor for Tiny Tapeout (IHP SG13CMOS5L, 8x4 tiles) that runs hardware protocols as firmware. An entry for
 the [Jane Street protocol emulator ASIC competition](https://blog.janestreet.com/protocol-emulator-asic-competition/).
 
-**Status: work in progress.** In simulation, one core plays an ECG or PPG sensor and applies
+**Status: the hardware is frozen, the documentation is not finished.** In simulation, one core plays an ECG or PPG sensor and applies
 faults while the other times the alarm of the device under test. UART, SPI and I2C also run in both roles. The chip has
 not been fabricated.
 
@@ -12,6 +12,7 @@ not been fabricated.
 - [Sensor programs, faults and the stopwatch](docs/sensors.md)
 - [Fault campaign: 1,400 random faults](docs/fault_campaign.md)
 - [Demo on the Tiny Tapeout board](docs/demo_board.md)
+- [Flexibility trial: a protocol drawn at random](docs/flexibility_trial.md)
 - [Trial layout results](docs/trial_layout.md)
 
 ## Run the tests
